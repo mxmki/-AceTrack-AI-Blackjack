@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="ace-token" content="ACE_LOCAL_TOKEN">
+<meta name="color-scheme" content="dark">
+<title>AceTrack · Table monitor</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="tracker.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="wrap row between">
+ <div class="row"><span class="brand" aria-hidden="true">♠</span><b class="word">AceTrack</b><span class="version">6.0</span></div>
+ <div class="row"><span class="pill" id="provider">Local mode</span>
+ <button id="history" class="quiet" data-icon="history">History</button>
+ <button id="settings" class="ico" aria-label="Settings" title="Settings" data-icon="settings"></button></div>
+</div></header>
+<main class="wrap">
+ <div class="row between intro">
+  <div><div class="eyebrow" id="shoeLabel">PRACTICE</div><h1>Table monitor</h1></div>
+  <div class="row controls">
+   <button id="practice" data-icon="play">Practice replay</button>
+   <button id="videoBtn" data-icon="video">Open video</button>
+   <input type="file" id="videoFile" accept="video/*" hidden>
+   <button class="primary" id="share" data-icon="screen">Share table</button>
+  </div>
+ </div>
+ <div class="row between notice" id="resumeBar" hidden><span id="resumeText"></span><div class="row"><button id="restore" class="primary">Resume</button><button id="skip">Start fresh</button></div></div>
+ <div id="warn" role="status" hidden></div>
+ <div class="layout">
+  <section class="panel monitor">
+   <div class="row between pad strip">
+    <div class="row"><i class="light" id="dot"></i><strong id="source">Practice replay</strong><span class="tiny" id="fps"></span></div>
+    <div class="row"><button id="pause" data-icon="pause" class="quiet" hidden>Pause</button><button id="stop" class="quiet" hidden>Disconnect</button>
+    <button id="rescan" data-icon="rescan" class="quiet">Rescan</button></div>
+   </div>
+   <div id="stage">
+    <div id="felt">
+     <svg width="100%" height="100%" viewBox="0 0 960 540" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+       <pattern id="grain" width="4" height="4" patternUnits="userSpaceOnUse"><path d="m0 4 4-4 M0 0l4 4" stroke="#b6ebcf" opacity=".035" stroke-width=".85"/></pattern>
+       <path id="arc" d="M -50 90 Q480 630 1010 90"/>
+      </defs>
+      <rect width="960" height="540" fill="url(#grain)"/>
+      <g fill="none" stroke="#c1dec7" opacity=".25"><path d="M-20 92 Q480 603 980 92" stroke-width="1.2"/><path d="M-20 99 Q480 610 980 99"/><path d="M-32 300 Q480 743 992 300" stroke-width="1.2"/>
+       <rect x="378" y="-15" width="204" height="210" rx="22" stroke-dasharray="5 7"/></g>
+      <text x="480" y="34" fill="#c2e0d6" font-size="15" opacity=".8" text-anchor="middle" letter-spacing="4">DEALER</text>
+      <text fill="#c4e5d4" font-size="16" opacity=".62" letter-spacing="5"><textPath href="#arc" startOffset="50%" text-anchor="middle">ACETRACK  •  PRACTICE TABLE</textPath></text>
+     </svg>
+    </div>
+    <video id="video" playsinline muted hidden></video>
+    <div id="scene"></div><canvas id="overlay" aria-label="Tracking overlay. Select a card to correct it."></canvas>
+    <div id="empty" hidden><strong>Ready for a hand</strong><span>Share a tab, open a recording or add cards manually.</span></div>
+    <div id="armed" hidden><span>Waiting for the table to clear</span><button id="arm">Scan now</button></div>
+   </div>
+   <div class="pad row between replay" id="demoBar">
+    <div><span id="demoStep" class="eyebrow"></span><div id="caption"></div></div>
+    <div class="row"><button id="restart" class="ico" data-icon="reset" aria-label="Replay from start" title="Restart replay"></button><button id="step" class="soft">Cover card</button></div>
+   </div>
+   <div class="row pad replay" id="scrubBar" hidden><span class="tiny" id="pos"></span><input type="range" min="0" max="1000" value="0" id="seek" aria-label="Video position"><select id="speed" aria-label="Playback speed"><option value=".25">¼×</option><option value=".5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div>
+   <div id="tools" class="row pad">
+    <button data-mode="table" data-icon="box">Table area</button><button data-mode="dealer">Dealer</button>
+    <button data-mode="A" data-icon="pen">My path</button><button data-mode="B" hidden>Split path</button><button id="zones">Show zones</button>
+    <button id="resetZones" class="ico" data-icon="reset" title="Reset calibration" aria-label="Reset calibration"></button>
+   </div>
+   <div id="guide" class="tiny" hidden></div>
+  </section>
+  <aside>
+   <section class="panel pad score">
+    <div class="row between"><h2>Shoe count</h2><button id="shoe" class="quiet" data-icon="reset">New shoe</button></div>
+    <div class="numbers"><div><span>Running</span><b id="rc">0</b></div><div><span>True count</span><b id="tc">0.00</b></div><div><span>Cards seen</span><b id="seen">0</b></div></div>
+    <div class="progress"><div id="fill"></div><i id="marker"></i></div>
+    <div class="row between tiny"><span id="decks"></span><span id="cut"></span></div>
+   </section>
+   <section class="panel pad hands">
+    <div class="row between"><h2>Current hand</h2><button id="split" class="quiet" data-icon="split">Confirm split</button></div>
+    <div id="hands"></div>
+    <div class="recommend"><span id="actionLabel">Basic strategy</span><b id="action">Wait</b></div>
+    <div class="row between stake"><span>Next bet <small>· practice</small></span><strong id="bet">1 unit</strong></div>
+    <div class="row between mainBtns"><button id="add" data-icon="plus">Add card</button><button id="done" class="primary" data-icon="check">Hand done</button></div>
+   </section>
+  </aside>
+ </div>
+ <section class="panel pad ledger">
+  <div class="row between"><div class="row"><h2>Card memory</h2><span class="count" id="nCards">0</span></div>
+   <div class="row tiny legend"><span><i class="light"></i>Locked</span><span><i class="light amber"></i>Review</span><span><i class="light grey"></i>Covered</span></div>
+  </div>
+  <div id="memory"></div>
+ </section>
+ <footer class="row between"><span id="note"></span><button id="export" class="quiet" data-icon="download">Export log</button></footer>
+</main>
+<dialog id="editor" aria-labelledby="editorTitle">
+ <div class="row between"><h2 id="editorTitle">Add a card</h2><button class="ico" data-close data-icon="close" aria-label="Close"></button></div>
+ <div class="row" id="evidence"><img id="crop" alt="Highest confidence view" hidden><div id="details" class="tiny"></div></div>
+ <label>Hand<select id="group"><option value="A">My hand</option><option value="D">Dealer</option><option value="B">Split hand</option><option value="T">Other seat</option></select></label>
+ <div class="field">Rank</div><div id="rankKeys"></div>
+ <label class="inline" id="upLabel"><input type="checkbox" id="up"> Mark as the dealer upcard</label>
+ <div id="rebind" hidden><label>Link this detection to a covered card<select id="old"></select></label><button id="link">Use previous ID</button></div>
+ <div class="row between dialogFoot"><button id="remove" class="bad">Remove card</button><button id="saveCard" class="primary">Confirm card</button></div>
+</dialog>
+<dialog id="options" aria-labelledby="settingsTitle">
+ <div class="row between"><h2 id="settingsTitle">Table settings</h2><button data-close class="ico" data-icon="close" aria-label="Close"></button></div>
+ <div class="fields">
+  <label>Decks per shoe<input type="number" id="deckN" min="1" max="12"></label>
+  <label>Cut after dealing<select id="cutN"></select></label>
+  <label>Practice unit ($)<input type="number" id="unit" min="1" max="10000"></label>
+  <label>Practice bet cap<select id="spread"><option value="1">Flat · 1 unit</option><option value="2">2 units</option><option value="4">4 units</option><option value="8">8 units</option></select></label>
+ </div>
+ <label>Path width (% of table view)<input type="range" min=".005" max=".06" step=".001" id="width"></label>
+ <label class="inline"><input type="checkbox" id="h17"> Dealer hits soft 17</label>
+ <label class="inline"><input type="checkbox" id="das"> Double after a split</label>
+ <label class="inline"><input type="checkbox" id="auto"> End a hand after an empty table for 2.2 seconds</label>
+ <p class="tiny">The cut mark estimates when the shuffle is due. True count uses all unseen decks. Automatic hand endings can misfire if detection drops out.</p>
+ <div id="setupNote" class="tiny"></div>
+ <div class="row between dialogFoot"><button data-close>Cancel</button><button id="apply" class="primary">Save settings</button></div>
+</dialog>
+<dialog id="log" aria-labelledby="historyTitle">
+ <div class="row between"><h2 id="historyTitle">Hand history</h2><button data-close class="ico" data-icon="close" aria-label="Close"></button></div>
+ <div id="past"></div>
+ <div class="row dialogFoot"><button id="csv">Cards CSV</button><button id="json" class="primary">Session JSON</button></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>
