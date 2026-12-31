@@ -1,0 +1,22 @@
+# Local inference, training data and session history
+.venv*/
+.env
+runtime/
+models/
+sessions/
+recordings/
+*.pt
+*.onnx
+*.onnx.data
+*.engine
+*.jsonl
+*.log
+*.zip
+*.mp4
+*.webm
+*.mov
+*.mkv
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
