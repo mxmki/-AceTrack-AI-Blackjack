@@ -27,6 +27,7 @@ eq('one conflicting frame is ignored',t.find(1).r,'8');
 check('split physically separates pair',t.confirmSplit()&&t.find(2).g==='B');
 repeat(t,[box('8',.38),box('8',.56),...first.slice(2)],5);
 eq('split survives replacement boxes',t.cards.map(t=>t.g),['A','B','D','T']);
+t.rezone();eq('calibrating again keeps the split roots separate',t.cards.map(t=>t.g),['A','B','D','T']);
 t.edit(1,'2','A');repeat(t,first,12);
 eq('manual correction is permanent',t.find(1).r,'2');
 eq('correction changes count by one',t.stats().rc,1);
@@ -94,4 +95,30 @@ for(let h=0;h<100;h++){
 }
 eq('100 synthetic hands keep 400 unique entries',new Set(sim.hands.flatMap(h=>h.cards.map(c=>c.id))).size,400);
 eq('ledger agrees with independent Hi-Lo sum',sim.stats().rc,Array.from({length:400},(_,i)=>[-1,1,1,1,1,1,0,0,0,-1,-1,-1,-1][i%13]).reduce((x,y)=>x+y,0));
+
+const field=(n,p=.94,count=1)=>({f:new Array(64).fill(n),n:count,p,r:'6'});
+const sameField=field(117);
+check('reading identical crops is phase-independent',A.readField(sameField.f,Array(10).fill(sameField)).every(x=>Math.abs(x-117)<1e-9));
+const before=[field(10),field(85),field(160,1,3),field(164),field(247)];
+const after=A.compact(before,[before[0],before[2],before[4]]);
+eq('summary capacity',after.length,4);
+eq('redundant views coalesce in canonical coordinates',after.map(x=>x.f[0]),[10,85,161,247]);
+eq('merged view tracks the observation mass',after[2].n,4);
+check('distinctive summary is addressable',A.readField(field(10).f,after,6)[0]<22);
+const bankTracker=new A.Tracker();
+repeat(bankTracker,[box('6',.4,.6,.94,13)],10);
+repeat(bankTracker,[box('6',.4,.6,.99,232)],50);
+const held=bankTracker.cards[0];
+check('earlier view survives displacement from recent and best',held.memory.best.f[0]===232&&held.memory.recent.every(s=>s.f[0]===232)&&held.memory.bank.some(s=>s.f[0]===13));
+check('retrieval favors old view over unseen crop',A.appearance(held,box('6',.4,.6,.96,13))<A.appearance(held,box('6',.4,.6,.96,122)));
+repeat(bankTracker,[],180);
+repeat(bankTracker,[box('6',.465,.6,.94,13)],4);
+check('old landmark rebinds after a long gap and position change',held.visible&&bankTracker.tracks.length===1&&held.id===1);
+const crowded=new A.Tracker();
+for(let f=0;f<80;f++){
+ const sample=Array.from({length:12},(_,i)=>box(A.ranks[i],.07+(i%6)*.16,.12+.55*Math.floor(i/6),.95,80+f%7));
+ sample.forEach((d,i)=>d.f=d.f.map((v,j)=>(v+(i*11+j*3)%135+(j*f)%8)%256));
+ repeat(crowded,sample,1);
+}
+check('twelve distinct cards remain bounded under appearance changes',crowded.cards.length===12&&crowded.cards.every(t=>t.memory.bank.length<=4&&t.memory.recent.length<=6));
 console.log(total+' deterministic tracker checks passed');

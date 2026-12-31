@@ -88,41 +88,114 @@ function gap(a,b){
  let s=0;for(let i=0;i<a.length;i++)s+=(a[i]-b[i])**2;
  return Math.sqrt(s/a.length)/255;
 }
+// AceTrack's descriptor adaptation of Wu et al., WorldTrace, Algorithm 1
+// https://arxiv.org/abs/2608.07408 . The detector has no latent transformer KV cache.
+// Its grayscale patches are already canonical. Use the centered patch as K/Q and
+// the unrotated grayscale values as V. All positions are relative to this read.
+const RECENT=6, SLOTS=4;
+const phases = new Map();
+function rotation(age,n){
+ const key=age+':'+n;
+ if(!phases.has(key)){
+  const pairs=[];
+  for(let j=0;j<n;j+=2){
+   const angle=-age*.075*Math.pow(10000,-j/n);
+   pairs.push(Math.cos(angle),Math.sin(angle));
+  }
+  phases.set(key,pairs);
+ }
+ return phases.get(key);
+}
+function readField(q,slots,offset=0){
+ if(!q||!slots.length)return null;
+ const n=q.length;
+ let sum=0,peak=-Infinity;
+ const logits=[];
+ for(let i=0;i<slots.length;i++){
+  const k=slots[i].f,cs=rotation(offset+slots.length-i,n);
+  let sq=0;
+  for(let j=0;j<n-1;j+=2){
+   const a=k[j]-127.5,b=k[j+1]-127.5;
+   const x=a*cs[j]-b*cs[j+1]-(q[j]-127.5);
+   const y=a*cs[j+1]+b*cs[j]-(q[j+1]-127.5);
+   sq+=x*x+y*y;
+  }
+  if(n%2)sq+=(k[n-1]-q[n-1])**2;
+  const score=-72*sq/(n*255*255);
+  peak=Math.max(peak,score);logits.push(score);
+ }
+ const out=new Float64Array(n);
+ for(let i=0;i<slots.length;i++){
+  const weight=Math.exp(logits[i]-peak);sum+=weight;
+  for(let j=0;j<n;j++)out[j]+=slots[i].f[j]*weight;
+ }
+ for(let j=0;j<n;j++)out[j]/=sum;
+ return out;
+}
+function compact(bank,samples){
+ // Compare query responses before and after each possible replacement. Losing
+ // the only good view of a rank incurs a penalty. Incompatible views remain
+ // intact: the two possible paired exemplars are covered by the eviction cases.
+ const queries=samples.filter(s=>s?.f).map(s=>s.f);
+ const ref=queries.map(q=>readField(q,bank,RECENT));
+ let best=null,loss=Infinity;
+ function consider(candidate,penalty){
+  let error=penalty;
+  if(error>=loss)return;
+  for(let j=0;j<queries.length;j++){
+   const response=readField(queries[j],candidate,RECENT);
+   const delta=gap(ref[j],response);
+   error+=delta*delta/queries.length;
+   if(error>=loss)return;
+  }
+  best=candidate;loss=error;
+ }
+ for(let i=0;i<bank.length;i++){
+  const a=bank[i];
+  for(let j=i+1;j<bank.length;j++){
+   const b=bank[j],g=gap(a.f,b.f);
+   if(a.r!==b.r||g>.11)continue;
+   const mass=a.n+b.n;
+   const merged={...b,n:mass,p:Math.max(a.p,b.p),
+     f:a.f.map((v,k)=>(a.n*v+b.n*b.f[k])/mass)};
+   const next=bank.slice();next[j]=merged;next.splice(i,1);
+   consider(next,.03*g*g);
+  }
+ }
+ for(let i=0;i<bank.length;i++){
+  const a=bank[i],next=bank.filter((_,j)=>i!==j);
+  const nearest=Math.min(...next.map(b=>gap(a.f,b.f)+(b.r===a.r?0:.08)));
+  consider(next,.24*nearest*nearest*a.p+.000001*Math.min(a.n,10));
+ }
+ return best;
+}
 function remember(t,d){
- const m=t.memory;
- const s={f:d.f||null,r:d.r,p:d.p,b:d.b.slice()};
+ const m=t.memory,s={f:d.f||null,r:d.r,p:d.p,b:d.b.slice()};
  m.recent.push(s);
  if(!m.best||d.p>m.best.p)m.best=s;
- if(m.recent.length<=6)return;
+ if(m.recent.length<=RECENT)return;
  const old=m.recent.shift();
  if(!old.f||old.p<.65)return;
- // Keep distinctive old views. Repeated views share a count-weighted summary.
- let index=-1,min=.085;
- for(let i=0;i<m.bank.length;i++){
-  let g=gap(m.bank[i].f,old.f);
-  if(g!==null&&g<min&&m.bank[i].r===old.r){min=g;index=i}
- }
- if(index>=0){
-  const a=m.bank.splice(index,1)[0],n=Math.min(a.n,63);
-  a.f=a.f.map((v,i)=>(n*v+old.f[i])/(n+1));a.n=n+1;a.p=Math.max(a.p,old.p);
-  m.bank.push(a);
- }else{
-  m.bank.push({...old,n:1});
-  if(m.bank.length>4){
-   const utility=(s,i)=>s.p+.06*Math.log2(s.n)+.025*i;
-   let k=0; for(let i=1;i<m.bank.length;i++)if(utility(m.bank[i],i)<utility(m.bank[k],k))k=i;
-   m.bank.splice(k,1);
+ m.bank.push({...old,n:1});
+ if(m.bank.length>SLOTS){
+  // Identical values have exactly the same attention output at every position.
+  const a=m.bank[0];
+  if(m.bank.every(b=>b.r===a.r&&gap(a.f,b.f)===0)){
+   const last=m.bank.pop();a.n+=last.n;a.p=Math.max(a.p,last.p);
+  }else{
+   m.bank=compact(m.bank,[old,m.best,m.recent.at(-1)]);
   }
  }
 }
 function appearance(t,d){
  if(!d.f)return null;
- const m=t.memory;let best=Infinity;
- for(const s of [m.best,...m.bank,...m.recent]){
-  if(!s||s.p<.55)continue;
-  const g=gap(s.f,d.f);if(g!==null)best=Math.min(best,g);
- }
- return Number.isFinite(best)?best:null;
+ const m=t.memory,keys=[...m.bank,...m.recent].filter(s=>s.f?.length===d.f.length&&s.p>=.55);
+ if(!keys.length)return null;
+ let nearest=Infinity;
+ for(const s of keys)nearest=Math.min(nearest,gap(s.f,d.f));
+ if(m.best?.f?.length===d.f.length)nearest=Math.min(nearest,gap(m.best.f,d.f));
+ const retrieved=readField(d.f,keys);
+ return .6*nearest+.4*gap(d.f,retrieved);
 }
 // Minimum-cost one-to-one assignment with a separate no-match column for each box.
 function assign(cost){
@@ -181,6 +254,7 @@ function matchCost(t,d,now,z,split){
  if(t.void)return (a<.30||overlap>.54) ? .09+a : 10;
  const near=a<.38||overlap>.49;
  const move=split&&(t.g==='A'||t.g==='B')&&same;
+ if(!near&&a>2.4)return 10;
  const visual=appearance(t,d),good=visual!==null&&visual<.12;
  if(!near){
   if(!same&&t.locked&&a>.61)return 10;
@@ -340,7 +414,7 @@ class Tracker{
   this.log('link',{from:t.id,to:p.id,counts:this.stats()});return true;
  }
  rezone(){
-  for(const t of this.cards)if(!t.manual&&!t.unplaced){
+  for(const t of this.cards)if(!t.manual&&!t.unplaced&&!t.splitRoot){
    t.g=owner(t.b,this.z,this.split);
    if(t.g==='?')t.review='Both paths touch this card.';
    else if(t.review==='Both paths touch this card.')t.review='';
@@ -351,6 +425,7 @@ class Tracker{
   const a=this.cards.filter(t=>t.g==='A').sort((a,b)=>a.b[0]-b.b[0]||a.id-b.id);
   if(this.split||a.length!==2||value(a[0].r)!==value(a[1].r))return false;
   this.split=true;this.aces=a[0].r==='A';a[1].g='B';
+  a[0].splitRoot=a[1].splitRoot=true;
   this.log('split',{a:a[0].id,b:a[1].id});return true;
  }
  rescan(){
@@ -387,6 +462,6 @@ class Tracker{
   return strategy(rr,this.dealer()?.r,this.z,this.split,this.aces);
  }
 }
-return {Tracker,defaults,hand,hilo,value,strategy,ranks,names,owner,touches,inside,ctr,dist,iou,assign,vote,clean,clip};
+return {Tracker,readField,compact,appearance,defaults,hand,hilo,value,strategy,ranks,names,owner,touches,inside,ctr,dist,iou,assign,vote,clean,clip};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=Ace;
