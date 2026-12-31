@@ -117,6 +117,12 @@
 </dialog>
 <dialog id="log" aria-labelledby="historyTitle">
  <div class="row between"><h2 id="historyTitle">Hand history</h2><button data-close class="ico" data-icon="close" aria-label="Close"></button></div>
+ <details class="audit">
+  <summary>Check this shoe against a recording</summary>
+  <p class="tiny">Enter one row per finished hand in this shoe. Include every visible rank. To check who held each card, use four groups in order — dealer, your hand, split hand and other seats. Use a dash for an empty group.</p>
+  <textarea id="reference" rows="4" placeholder="6 | 8 8 | - | K&#10;Q 4 6 9" aria-label="Visible ranks from the recording"></textarea>
+  <button id="compare">Compare hands</button><div id="comparison" class="tiny" role="status"></div>
+ </details>
  <div id="past"></div>
  <div class="row dialogFoot"><button id="csv">Cards CSV</button><button id="json" class="primary">Session JSON</button></div>
 </dialog>

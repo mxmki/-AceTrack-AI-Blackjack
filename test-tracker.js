@@ -121,4 +121,15 @@ for(let f=0;f<80;f++){
  repeat(crowded,sample,1);
 }
 check('twelve distinct cards remain bounded under appearance changes',crowded.cards.length===12&&crowded.cards.every(t=>t.memory.bank.length<=4&&t.memory.recent.length<=6));
+
+const game=[{round:1,cards:[{r:'8',g:'A'},{r:'8',g:'A'},{r:'6',g:'D'},{r:'K',g:'T'}]},
+ {round:2,cards:[{r:'4',g:'A',manual:true},{r:'Q',g:'D'}]}];
+const review=A.checkReplay(game,'6 | 8 8 | - | K\nQ 4');
+eq('review verifies duplicate ranks, ownership and count',[review.exact,review.observedCount,review.corrections],[2,0,1]);
+const mismatch=A.checkReplay(game,'6 | 8 | 8 | K\nQ 3 5');
+eq('review flags misplaced card',mismatch.rows[0].groups,false);
+eq('review reports missing and extra ranks and running count drift',[mismatch.exact,mismatch.missing,mismatch.extra,mismatch.expectedCount],[0,2,1,1]);
+let rejected=0;
+for(const m of ['A','J\nHide','A|A\n4'])try{A.checkReplay(game,m)}catch{rejected++}
+eq('review rejects invalid references',rejected,3);
 console.log(total+' deterministic tracker checks passed');

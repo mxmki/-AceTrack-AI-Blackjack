@@ -265,7 +265,44 @@ function matchCost(t,d,now,z,split){
  return .49*Math.min(1.3,a)+.23*(1-overlap)+(same?0:(near ? .085 : .23))+
   (visual===null ? .045 : Math.min(.22,visual*.66))+(age>1200 ? .036 : 0)-(move&&good ? .12 : 0);
 }
-function cardView(t){return {id:t.id,r:t.r,g:t.g,p:+t.p.toFixed(3),manual:t.manual,b:t.b.slice(),hi:hilo(t.r)}}
+function cardView(t){
+ const best=t.memory.best;
+ return {id:t.id,r:t.r,g:t.g,p:+t.p.toFixed(3),manual:t.manual,b:t.b.slice(),hi:t.locked&&!t.void?hilo(t.r):0,
+  observations:t.hits,flag:t.review||null,locked:t.locked,visible:t.visible,
+  latest:t.raw?{rank:t.raw,confidence:t.rawP}:null,verification:t.secondary||null,
+  best:best?{rank:best.r,confidence:best.p}:null,storedViews:t.memory.recent.length+t.memory.bank.length};
+}
+
+// Manual validation uses the final hand log, including any human corrections.
+// A plain row compares all ranks. Four groups additionally check ownership.
+function checkReplay(hands,text){
+ const lines=text.trim().split(/\r?\n/).filter(s=>s.trim());
+ if(!lines.length)throw Error('Enter the visible ranks for at least one hand.');
+ if(lines.length!==hands.length)throw Error('Expected '+hands.length+' rows, one per finished hand in this shoe. Received '+lines.length+'.');
+ let expectedCount=0,observedCount=0,exact=0,missing=0,extra=0,corrections=0;
+ const rows=[];
+ for(let i=0;i<lines.length;i++){
+  const h=hands[i],groups=lines[i].trim().toUpperCase().split('|');
+  if(groups.length!==1&&groups.length!==4)throw Error('Row '+(i+1)+' needs either all ranks together or four groups.');
+  const expected=groups.map(g=>g.trim()==='-'?[]:g.split(/[\s,]+/).filter(Boolean));
+  for(const r of expected.flat())if(!ranks.includes(r))throw Error('Unknown rank "'+r+'" on row '+(i+1)+'.');
+  let correctGroups=true;
+  if(groups.length===4)correctGroups=['D','A','B','T'].every((g,k)=>
+   expected[k].slice().sort().join(',')===h.cards.filter(c=>c.g===g).map(c=>c.r).sort().join(','));
+  const remain=h.cards.map(c=>c.r),lost=[];
+  corrections+=h.cards.filter(c=>c.manual).length;
+  for(const r of expected.flat()){
+   expectedCount+=hilo(r);const j=remain.indexOf(r);
+   if(j<0)lost.push(r);else remain.splice(j,1);
+  }
+  observedCount+=h.cards.reduce((v,c)=>v+hilo(c.r),0);
+  const match=correctGroups&&!remain.length&&!lost.length;
+  if(match)exact++;
+  missing+=lost.length;extra+=remain.length;
+  rows.push({round:h.round,match,lost,extra:remain,groups:correctGroups,expectedCount,observedCount});
+ }
+ return {rows,exact,missing,extra,corrections,expectedCount,observedCount};
+}
 
 class Tracker{
  constructor(options={},send=()=>{}){
@@ -462,6 +499,6 @@ class Tracker{
   return strategy(rr,this.dealer()?.r,this.z,this.split,this.aces);
  }
 }
-return {Tracker,readField,compact,appearance,defaults,hand,hilo,value,strategy,ranks,names,owner,touches,inside,ctr,dist,iou,assign,vote,clean,clip};
+return {Tracker,checkReplay,readField,compact,appearance,defaults,hand,hilo,value,strategy,ranks,names,owner,touches,inside,ctr,dist,iou,assign,vote,clean,clip};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=Ace;

@@ -33,7 +33,7 @@ let options={};
 try{options=JSON.parse(read(settingsKey)||'{}')}catch{}
 let info={ready:false,session:'local',note:'Manual mode. Start the Windows launcher with a rank model to enable recognition.'};
 let dirty=false,saveWarning=false,queue=Promise.resolve();
-let demo=false,stageIndex=0,saved=read(storageKey),lockOk=true;
+let referenceShoe='',demo=false,stageIndex=0,saved=read(storageKey),lockOk=true;
 let feed=null,mediaURL='',mode='',drag=null,zones=false,paused=false,epoch=0;
 let video=$('video'),stage=$('stage'),overlay=$('overlay'),pen=overlay.getContext('2d');
 let lastDraw='',editId=0,chosen='',resumePlay=false;
@@ -289,6 +289,7 @@ function edit(id=0){
   txt('details',[(c.review||(!c.locked?'Waiting for agreement':c.manual?'Manually locked':'Rank locked')),
    'Confidence '+Math.round(c.p*100)+'% · '+(c.visible?'Visible':c.unplaced?'Added manually':'Covered'),
    c.secondary?'Second model '+c.secondary.r+' · '+Math.round(c.secondary.p*100)+'%':'',
+   c.hits?c.memory.recent.length+' recent views · '+c.memory.bank.length+' memory slots':'',
    c.memory.best?'Best observation '+c.memory.best.r+' · '+Math.round(100*c.memory.best.p)+'%':''].filter(Boolean).join('\n'))
  }
  $('group').value=c&&Ace.names[c.g]?c.g:'A';$('up').checked=!!c&&tracker.dealer()?.id===c.id;
@@ -365,7 +366,22 @@ function download(ext,body){
  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([body],{type:ext==='json'?'application/json':'text/csv'}));
  a.href=url;a.download='AceTrack-'+(demo?'practice-':'')+info.session+'-'+Date.now()+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500)
 }
+$('compare').onclick=()=>{
+ try{
+  if(!tracker.hands.length)throw Error('Finish a hand in the current shoe first.');
+  const v=Ace.checkReplay(tracker.hands,$('reference').value);
+  const out=[v.exact+' of '+v.rows.length+' hands match · '+v.missing+' missing ranks · '+v.extra+' extra ranks',
+   'Running count '+sign(v.observedCount)+' · Reference '+sign(v.expectedCount)+' · Includes '+v.corrections+' manually confirmed cards.'];
+  for(const r of v.rows)if(!r.match){
+   out.push('Hand '+r.round+' — '+[r.lost.length?'missing '+r.lost.join(' '):'',r.extra.length?'extra '+r.extra.join(' '):'',
+     !r.groups&&!r.lost.length&&!r.extra.length?'wrong hand assignment':'','count difference '+sign(r.observedCount-r.expectedCount)].filter(Boolean).join(' · '));
+  }
+  txt('comparison',out.join('\n'))
+ }catch(e){txt('comparison',e.message)}
+};
 $('history').onclick=()=>{
+ txt('comparison','');
+ if(referenceShoe!==String(demo)+tracker.shoe){$('reference').value='';referenceShoe=String(demo)+tracker.shoe}
  const rows=historyRows();$('past').replaceChildren();
  if(!rows.length)$('past').append(small('Use Hand done to save your first hand.'));
  for(const h of rows.reverse()){

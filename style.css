@@ -109,3 +109,7 @@ label.inline{display:flex;align-items:center;gap:8px}input[type=checkbox]{width:
  .notice .row{width:100%}#empty{font-size:12px;padding:11px}#empty strong{font-size:16px}
 }
 @media(max-width:390px){.controls button svg{display:none}.mem .light{display:none}.version{display:none}#rankKeys{grid-template-columns:repeat(5,1fr)}}
+
+.audit{padding:12px 0 15px;font-size:14px}.audit summary{cursor:pointer;color:var(--mint)}.audit p{margin:8px 0}
+textarea{width:100%;resize:vertical;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;font:14px/1.6 var(--mono);margin-bottom:8px}
+#comparison{margin-top:9px;white-space:pre-line;max-height:170px;overflow:auto}
